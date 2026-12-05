@@ -1,4 +1,4 @@
-# Freelancer-App — Entrega 1 (Integración Continua)
+# Freelancer-App — Integración Continua (contenedores de la Entrega 1)
 # Dos contenedores comunicados por nombre de servicio dentro de una red propia.
 #   backend  -> API Express (contenedor 1)
 #   mongo    -> base de datos MongoDB (contenedor 2)
@@ -11,7 +11,7 @@ services:
     build:
       context: ./mongo
       dockerfile: Dockerfile
-    image: freelancer-app-mongo:1.0.0
+    image: freelancer-app-mongo:1.2.0
     container_name: freelancer-mongo
     restart: unless-stopped
     environment:
@@ -35,7 +35,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: freelancer-app-backend:1.0.0
+    image: freelancer-app-backend:1.2.0
     container_name: freelancer-backend
     restart: unless-stopped
     environment:
