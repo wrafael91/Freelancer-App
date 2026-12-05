@@ -1,9 +1,15 @@
+# GitHub Actions — Freelancer-App
+# Primer servicio de CI en la nube (alternativa gratuita a Travis CI).
+# Corre en cada push a cualquier rama y en cada pull request.
+# Flujo: checkout -> .env de prueba -> build de las dos imágenes -> up (healthy) -> prueba -> down
 name: Docker CI
 
 on:
   push:
     branches: ["**"]
+    tags: ["v*.*.*"]
   pull_request:
+  workflow_dispatch:      # permite lanzarlo a mano desde la pestaña Actions
 
 jobs:
   build-and-test:
@@ -15,6 +21,9 @@ jobs:
       - name: Checkout del código
         uses: actions/checkout@v4
 
+      - name: Commit que se construye
+        run: git log -1 --pretty="Commit %h | %an | %s"
+
       - name: Crear .env de CI a partir de .env.example
         # Valores de prueba generados en el runner; ningún secreto real vive en el repo
         run: |
@@ -22,22 +31,48 @@ jobs:
           sed -i "s/^MONGO_PASSWORD=.*/MONGO_PASSWORD=ci_$(openssl rand -hex 8)/" .env
           sed -i "s/^JWT_SECRET=.*/JWT_SECRET=ci_$(openssl rand -hex 16)/" .env
 
-      - name: Construir imagen del backend (docker build)
-        run: docker build -t freelancer-app-backend:ci ./backend
+      - name: Construir imágenes (backend y mongo)
+        run: |
+          docker compose config --quiet
+          docker compose build
+          docker image ls --filter reference='freelancer-app-*'
 
-      - name: Construir y levantar servicios (docker compose)
-        run: docker compose up -d --build --wait --wait-timeout 120
-
-      - name: Estado de los contenedores
-        run: docker compose ps
+      - name: Levantar servicios (espera a healthy)
+        run: |
+          docker compose up -d --wait --wait-timeout 120
+          docker compose ps
 
       - name: Prueba de comunicación (ida y vuelta)
-        run: bash scripts/prueba-comunicacion.sh
+        shell: bash   # bash de Actions usa -eo pipefail: si la prueba falla, el paso falla
+        run: |
+          mkdir -p resultados
+          bash scripts/prueba-comunicacion.sh | tee resultados/prueba-comunicacion.log
 
       - name: Logs si algo falla
         if: failure()
-        run: docker compose logs
+        run: |
+          docker compose ps -a || true
+          docker compose logs --no-color --tail=80
+
+      - name: Guardar resultado de la prueba
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prueba-comunicacion-${{ github.run_number }}
+          path: resultados/
+          if-no-files-found: ignore
+
+      - name: Resumen del run
+        if: always()
+        run: |
+          {
+            echo "### Freelancer-App · run #${{ github.run_number }}"
+            echo "- Commit: \`${GITHUB_SHA::7}\` en \`${{ github.ref_name }}\`"
+            echo "- Resultado del job: **${{ job.status }}**"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Apagar servicios
         if: always()
-        run: docker compose down -v
+        run: |
+          docker compose down -v --remove-orphans || true
+          rm -f .env
