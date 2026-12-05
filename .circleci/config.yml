@@ -1,0 +1,144 @@
+# CircleCI — Freelancer-App · Entrega 3 (Integración Continua)
+# Segundo servicio de CI en la nube, en lugar de Codeship (cerrado el 31/01/2026).
+#
+# Flujo: push a GitHub -> CircleCI -> build-and-test -> publish-backend (solo main y etiquetas vX.Y.Z)
+#
+# Variables que deben existir en CircleCI (Organization Settings > Contexts > "dockerhub"):
+#   DOCKERHUB_USERNAME   usuario de Docker Hub
+#   DOCKERHUB_TOKEN      access token de Docker Hub (Read & Write), NO la contraseña
+# Ningún secreto vive en este archivo ni en el repositorio.
+
+version: 2.1
+
+# Se usa una máquina virtual Linux (machine executor) y no el executor "docker":
+# la prueba llama al backend por localhost:5000 y usa "docker compose exec",
+# y eso solo funciona si Docker corre en la misma máquina que ejecuta los pasos.
+executors:
+  ubuntu-docker:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+
+commands:
+  dockerhub-login:
+    description: Inicia sesión en Docker Hub si el contexto tiene credenciales
+    steps:
+      - run:
+          name: Login en Docker Hub
+          command: |
+            if [ -n "${DOCKERHUB_TOKEN:-}" ]; then
+              echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+            else
+              echo "Sin credenciales de Docker Hub: se continúa sin login."
+            fi
+
+jobs:
+  build-and-test:
+    executor: ubuntu-docker
+    steps:
+      - checkout
+
+      - run:
+          name: Commit que se construye
+          command: git log -1 --pretty="Commit %h | %an | %s"
+
+      - run:
+          name: Crear .env de CI a partir de .env.example
+          # Valores de prueba generados en la máquina; ningún secreto real vive en el repo
+          command: |
+            cp .env.example .env
+            sed -i "s/^MONGO_PASSWORD=.*/MONGO_PASSWORD=ci_$(openssl rand -hex 8)/" .env
+            sed -i "s/^JWT_SECRET=.*/JWT_SECRET=ci_$(openssl rand -hex 16)/" .env
+
+      - dockerhub-login   # evita el límite de descargas anónimas de imágenes base
+
+      - run:
+          name: Versiones de Docker
+          command: |
+            docker version --format "Docker cliente {{.Client.Version}} / motor {{.Server.Version}}"
+            docker compose version
+
+      - run:
+          name: Construir imágenes (backend y mongo)
+          command: |
+            docker compose config --quiet
+            docker compose build
+            docker image ls --filter reference='freelancer-app-*'
+
+      - run:
+          name: Levantar servicios (espera a healthy)
+          command: |
+            docker compose up -d --wait --wait-timeout 120
+            docker compose ps
+
+      - run:
+          name: Prueba de comunicación (ida y vuelta)
+          command: |
+            mkdir -p resultados
+            bash scripts/prueba-comunicacion.sh | tee resultados/prueba-comunicacion.log
+
+      - run:
+          name: Logs si algo falla
+          when: on_fail
+          command: |
+            docker compose ps -a || true
+            docker compose logs --no-color --tail=80 || true
+
+      - run:
+          name: Apagar servicios
+          when: always
+          command: |
+            docker compose down -v --remove-orphans || true
+            rm -f .env
+
+      - store_artifacts:
+          path: resultados
+          destination: resultados
+
+  publish-backend:
+    executor: ubuntu-docker
+    steps:
+      - checkout
+      - dockerhub-login
+
+      - run:
+          name: Construir y etiquetar la imagen del backend
+          command: |
+            IMAGE="$DOCKERHUB_USERNAME/freelancer-app-backend"
+            SHA="${CIRCLE_SHA1:0:7}"
+            docker build \
+              --label org.opencontainers.image.revision="$CIRCLE_SHA1" \
+              --label org.opencontainers.image.source="https://github.com/wrafael91/Freelancer-App" \
+              -t "$IMAGE:sha-$SHA" ./backend
+            if [ -n "${CIRCLE_TAG:-}" ]; then
+              # Etiqueta de versión: v1.2.0 -> 1.2.0
+              docker tag "$IMAGE:sha-$SHA" "$IMAGE:${CIRCLE_TAG#v}"
+            fi
+            if [ "${CIRCLE_BRANCH:-}" = "main" ]; then
+              docker tag "$IMAGE:sha-$SHA" "$IMAGE:latest"
+            fi
+            docker image ls "$IMAGE"
+
+      - run:
+          name: Publicar en Docker Hub
+          command: |
+            docker push --all-tags "$DOCKERHUB_USERNAME/freelancer-app-backend"
+            echo "Publicada: https://hub.docker.com/r/$DOCKERHUB_USERNAME/freelancer-app-backend/tags"
+
+workflows:
+  ci:
+    jobs:
+      - build-and-test:
+          context: dockerhub
+          filters:
+            tags:
+              only: /^v\d+\.\d+\.\d+$/    # también corre al subir una etiqueta de versión
+      - publish-backend:
+          context: dockerhub
+          requires:
+            - build-and-test             # solo publica si el build y la prueba pasaron
+          filters:
+            branches:
+              only: main
+            tags:
+              only: /^v\d+\.\d+\.\d+$/
