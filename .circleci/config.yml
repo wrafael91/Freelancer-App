@@ -99,6 +99,19 @@ jobs:
     executor: ubuntu-docker
     steps:
       - checkout
+
+      - run:
+          name: Verificar credenciales de Docker Hub
+          # Sin el contexto "dockerhub" las variables llegan vacías y el error
+          # de docker build ("invalid reference format") no dice la causa real.
+          command: |
+            if [ -z "${DOCKERHUB_USERNAME:-}" ] || [ -z "${DOCKERHUB_TOKEN:-}" ]; then
+              echo "FALLO: faltan DOCKERHUB_USERNAME o DOCKERHUB_TOKEN."
+              echo "Revisa Organization Settings > Contexts > dockerhub en CircleCI."
+              exit 1
+            fi
+            echo "Credenciales presentes para el usuario $DOCKERHUB_USERNAME"
+
       - dockerhub-login
 
       - run:
