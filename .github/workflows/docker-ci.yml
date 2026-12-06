@@ -19,7 +19,7 @@ jobs:
 
     steps:
       - name: Checkout del código
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Commit que se construye
         run: git log -1 --pretty="Commit %h | %an | %s"
@@ -56,7 +56,7 @@ jobs:
 
       - name: Guardar resultado de la prueba
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: prueba-comunicacion-${{ github.run_number }}
           path: resultados/
