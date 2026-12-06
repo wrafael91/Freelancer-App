@@ -51,7 +51,8 @@ app.get('/api/health', async (req, res) => {
     }
   } catch (_) { /* ping fallido */ }
   res.status(ping ? 200 : 503).json({
-    status: ping ? 'ok' : 'error',
+    status: ping ? 'ok' : 'error',  
+    servicio: 'freelancer-app-backend',
     db: { estado, host: mongoose.connection.host, puerto: mongoose.connection.port, ping }
   });
 });
