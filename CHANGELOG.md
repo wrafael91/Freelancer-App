@@ -11,20 +11,25 @@ y el proyecto usa [versionado semántico 2.0.0](https://semver.org/lang/es/):
 
 Cada versión tiene una etiqueta anotada en GitHub (`vX.Y.Z`) que apunta al último commit de esa entrega.
 
-## [1.2.0] - 2026-12-06
+## [1.2.0] - 2026-12-05
 
 Entrega 3 del curso Integración Continua: plataforma integrada con contenedores, Jenkins y dos servicios de CI en la nube.
 
 ### Agregado
-- CircleCI como segundo servicio de CI en la nube, en lugar de Codeship (`.circleci/config.yml`): job `build-and-test` en una máquina virtual Linux y job `publish-backend`, que publica la imagen del backend en Docker Hub con las etiquetas `sha-<commit>`, `latest` y `1.2.0`.
-- GitHub Actions como primer servicio de CI en la nube, en lugar de Travis CI: el workflow ahora también corre con etiquetas `vX.Y.Z` y a mano (`workflow_dispatch`), guarda el resultado de la prueba como artefacto y escribe un resumen del run.
-- Jenkins etiqueta las dos imágenes también con el SHA corto del commit (`sha-xxxxxxx`), igual que CircleCI, y archiva `resultados/prueba-comunicacion.log` en cada build.
-- `CHANGELOG.md` con el historial de las tres entregas y etiquetas de versión en GitHub.
+- CircleCI como segundo servicio de CI en la nube, en lugar de Codeship (`.circleci/config.yml`): job `build-and-test` en una máquina virtual Linux y job `publish-backend`, que publica la imagen del backend en Docker Hub (`wrmp25/freelancer-app-backend`) con las etiquetas `sha-<commit>`, `latest` y `1.2.0` (`94b796a`).
+- GitHub Actions como primer servicio de CI en la nube, en lugar de Travis CI: el workflow ahora también corre con etiquetas `vX.Y.Z` y a mano (`workflow_dispatch`), guarda el resultado de la prueba como artefacto y escribe un resumen del run (`5366c7a`).
+- Jenkins etiqueta las dos imágenes también con el SHA corto del commit (`sha-xxxxxxx`), igual que CircleCI, y archiva `resultados/prueba-comunicacion.log` en cada build (`f3cdca1`).
+- `CHANGELOG.md` con el historial de las tres entregas y etiquetas de versión en GitHub (`0898f5b`).
 
 ### Cambiado
-- Versión de la aplicación e imágenes locales: `1.0.0` → `1.2.0` (`backend/package.json`, `docker-compose.yml`, `Jenkinsfile`).
-- GitHub Actions construye las dos imágenes con `docker compose build`, igual que Jenkins y CircleCI.
-- README con las tres herramientas, diagrama del flujo completo y enlaces a la imagen publicada.
+- Versión de la aplicación e imágenes locales: `1.0.0` → `1.2.0` (`backend/package.json`, `docker-compose.yml`, `Jenkinsfile`) (`f3cdca1`).
+- GitHub Actions construye las dos imágenes con `docker compose build`, igual que Jenkins y CircleCI (`5366c7a`).
+- README con las tres herramientas, diagrama del flujo completo y enlace a la imagen publicada (`0898f5b`).
+- GitHub Actions usa `actions/checkout@v6` y `actions/upload-artifact@v6`, que corren en Node.js 24, en lugar de las v4 sobre Node.js 20, que GitHub marcó como obsoleto (`78da81d`).
+
+### Corregido
+- CircleCI verifica que existan `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` antes de publicar. El primer pipeline falló con `invalid reference format` porque el contexto `dockerhub` no existía y las variables llegaron vacías (`477603c`).
+- Se restauró la clave `token` en la respuesta de `POST /api/auth/register` después del fallo provocado al renombrarla a `accessToken`: las tres herramientas marcaron el build en rojo y CircleCI no publicó la imagen (`36a3f8f` rompe, `3a7a479` corrige con `git revert`).
 
 ## [1.1.0] - 2026-11-21
 
