@@ -5,10 +5,11 @@ const cors = require('cors');
 const http = require('http'); // Importa el módulo http
 const { Server } = require("socket.io"); // Importa Socket.IO
 
+
 // Importa las rutas de autenticación
 const authRoutes = require('./routes/authRoutes'); 
 const serviceRoutes = require('./routes/serviceRoutes');
-
+const { version } = require('../package.json'); // versión de la app (1.2.0)
 dotenv.config();
 
 const app = express();
